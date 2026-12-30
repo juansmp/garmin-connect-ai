@@ -162,7 +162,18 @@ garmin-ai activities --limit 3 --format md
    ```cron
    0 7 * * * PATH=/home/pi/garmin-connect-ai/.venv/bin:/usr/local/bin:/usr/bin:/bin /home/pi/garmin-connect-ai/deploy/raspberry-pi/sync_to_gdrive.sh >> /home/pi/garmin_sync.log 2>&1
    ```
-   Optional overrides inside crontab: `GARMIN_LIMIT=30`, `GARMIN_EXPORT_DIR=...`, `RCLONE_REMOTE=gdrive:my_folder`.
+   Optional overrides inside crontab:
+   - `GARMIN_LIMIT=30` — number of recent activities to export
+   - `GARMIN_EXPORT_DIR=...` — local export folder
+   - `RCLONE_REMOTE=gdrive:my_folder` — destination remote and folder
+   - `NTFY_TOPIC=your-private-topic` — send a push alert via [ntfy.sh](https://ntfy.sh) (or a self-hosted ntfy URL) if tokens expire or sync fails
+   - `NOTIFY_WEBHOOK_URL=https://...` — send a `{"text": "..."}` JSON alert to a Slack/Discord-compatible webhook on failure
+
+   You can also check token validity manually at any time (non-interactive, safe for cron/scripts):
+   ```bash
+   garmin-ai check-auth
+   # Exit codes: 0 = valid, 2 = missing/expired (run garmin-ai login), 3 = rate limit
+   ```
 
 4. **Use with `gemini.google.com`:** Click **+** → **Google Drive** and attach `recent_activities.md` (or link it in a Gemini Gem with your coaching instructions).
 

@@ -34,6 +34,36 @@ def cmd_login(args: argparse.Namespace) -> None:
     print(f"Authenticated as: {client.get_full_name()}")
 
 
+def cmd_check_auth(args: argparse.Namespace) -> None:
+    """Non-interactive check verifying cached Garmin tokens are still valid.
+
+    Exit codes:
+        0: Cached tokens are valid.
+        2: Tokens missing or expired (run ``garmin-ai login``).
+        3: Rate limit or unexpected connection error.
+    """
+    import sys
+
+    from garminconnect import Garmin, GarminConnectTooManyRequestsError
+
+    token_path = Path(args.token_dir).expanduser()
+    if not token_path.exists() or not any(token_path.iterdir()):
+        print(f"AUTH_REQUIRED: No cached tokens found in {token_path}. Run `garmin-ai login`.", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        client = Garmin()
+        client.login(str(token_path))
+        name = client.get_full_name()
+        print(f"OK: Authenticated as {name} (tokens: {token_path})")
+    except GarminConnectTooManyRequestsError as exc:
+        print(f"RATE_LIMITED: {exc}", file=sys.stderr)
+        sys.exit(3)
+    except Exception as exc:
+        print(f"AUTH_REQUIRED: Cached tokens failed ({exc}). Run `garmin-ai login`.", file=sys.stderr)
+        sys.exit(2)
+
+
 def cmd_activities(args: argparse.Namespace) -> None:
     from .client import get_client
 
@@ -119,6 +149,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_login = sub.add_parser("login", help="Authenticate and cache Garmin session tokens.")
     p_login.set_defaults(func=cmd_login)
+
+    p_check = sub.add_parser("check-auth", help="Check cached tokens non-interactively (for cron/scripts).")
+    p_check.set_defaults(func=cmd_check_auth)
 
     p_acts = sub.add_parser("activities", help="List recent activities in AI-friendly format.")
     p_acts.add_argument("--limit", type=int, default=10, help="Number of activities to fetch.")
