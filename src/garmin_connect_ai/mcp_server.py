@@ -1,20 +1,30 @@
 """MCP server exposing Garmin Connect activities and health metrics to AI assistants.
 
 Requires the optional ``mcp`` extra: ``pip install -e ".[mcp]"``.
-Run locally via ``garmin-ai-mcp`` or ``python -m garmin_connect_ai.mcp_server``.
+
+Run locally (stdio, default):
+    garmin-ai-mcp
+
+Run remotely over Streamable HTTP (e.g. Raspberry Pi behind Tailscale/HTTPS):
+    garmin-ai-mcp --transport streamable-http --host 127.0.0.1 --port 8000
 
 Note: Authenticate once beforehand with ``garmin-ai login`` so cached tokens exist
-in ``~/.garminconnect`` (or ``GARMINTOKENS``), because MCP stdio transport is
-non-interactive and cannot prompt for passwords/MFA codes.
+in ``~/.garminconnect`` (or ``GARMINTOKENS``), because MCP mode is non-interactive
+and cannot prompt for passwords/MFA codes.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 from datetime import date
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.mcpserver import MCPServer as _MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as _MCPServer  # type: ignore[no-redef]
 
 from .client import DEFAULT_TOKEN_DIR, get_client
 from .formatter import (
@@ -23,7 +33,7 @@ from .formatter import (
     convert_fit_csv_to_ai_summary,
 )
 
-mcp = FastMCP("garmin-connect-ai")
+mcp = _MCPServer("garmin-connect-ai")
 _client = None
 
 
@@ -113,8 +123,43 @@ def summarize_local_csv(csv_path: str, output_format: str = "md") -> str:
     return activity_to_markdown(summary)
 
 
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="garmin-ai-mcp",
+        description="Run the garmin-connect-ai MCP server.",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http", "sse"),
+        default="stdio",
+        help="MCP transport protocol (default: stdio).",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host for HTTP transports (default: 127.0.0.1). Avoid 0.0.0.0 without auth/VPN.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Bind port for HTTP transports (default: 8000).",
+    )
+    return parser
+
+
 def main() -> None:
-    mcp.run()
+    args = build_parser().parse_args()
+    if args.transport != "stdio":
+        mcp.settings.host = args.host
+        mcp.settings.port = args.port
+        if args.host == "0.0.0.0":
+            print(
+                "WARNING: Binding to 0.0.0.0 exposes your Garmin MCP server on the network. "
+                "Place it behind Tailscale, Cloudflare Tunnel, or authenticated HTTPS.",
+                file=sys.stderr,
+            )
+    mcp.run(transport=args.transport)
 
 
 if __name__ == "__main__":

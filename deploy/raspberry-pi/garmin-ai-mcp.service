@@ -1,0 +1,29 @@
+# Systemd service template for running garmin-ai-mcp over Streamable HTTP
+# on a Raspberry Pi (or any Linux host).
+#
+# Install:
+#   sudo cp deploy/raspberry-pi/garmin-ai-mcp.service /etc/systemd/system/
+#   # Edit User, WorkingDirectory, ExecStart, and GARMINTOKENS to match your Pi
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now garmin-ai-mcp
+#
+# Security:
+#   Keep --host 127.0.0.1 when using Cloudflare Tunnel or a local reverse proxy.
+#   If using Tailscale, you may bind directly to your Pi's Tailscale IP (100.x.x.x).
+#   Do NOT expose port 8000 directly to the public internet without authentication.
+
+[Unit]
+Description=Garmin Connect AI MCP Server (Streamable HTTP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Environment="GARMINTOKENS=/home/pi/.garminconnect"
+ExecStart=/home/pi/garmin-connect-ai/.venv/bin/garmin-ai-mcp --transport streamable-http --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

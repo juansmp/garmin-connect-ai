@@ -103,6 +103,86 @@ Then add the server to your MCP client config (e.g., Claude Desktop, Cursor, Ant
 - `get_hrv_summary(date_iso="")`
 - `summarize_local_csv(csv_path, output_format="md")`
 
+### Transport Options
+
+`garmin-ai-mcp` defaults to `stdio` for local desktop clients, and also supports HTTP transports for remote hosts (like a Raspberry Pi):
+
+```bash
+# Default local stdio mode
+garmin-ai-mcp
+
+# Remote Streamable HTTP mode (bound to loopback by default for safety)
+garmin-ai-mcp --transport streamable-http --host 127.0.0.1 --port 8000
+```
+
+---
+
+## 4. Raspberry Pi Setup (Always-On)
+
+A Raspberry Pi lets you keep your Garmin data fresh 24/7 with two options:
+
+- **Option A — Google Drive Sync (`cron` + `rclone`):** Best for **`gemini.google.com`** (the Gemini web app can attach files directly from Google Drive, whereas it does not connect to custom third-party MCP URLs). Zero open ports.
+- **Option B — Remote HTTP MCP Server (`systemd`):** Best for **MCP-capable clients** (Antigravity, Cursor, Claude Desktop, Gemini CLI) querying your Pi live over a private network (Tailscale) or authenticated HTTPS tunnel.
+
+### Shared Setup on the Pi
+
+```bash
+# 1. Clone and install in a virtual environment
+git clone https://github.com/juansmp/garmin-connect-ai.git ~/garmin-connect-ai
+cd ~/garmin-connect-ai
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[mcp]"
+
+# 2. Authenticate once (stores garmin_tokens.json in ~/.garminconnect with 0600 permissions)
+garmin-ai login
+
+# 3. Smoke test
+garmin-ai activities --limit 3 --format md
+```
+
+### Option A: Scheduled Sync to Google Drive (for Gemini Web)
+
+1. **Install and configure `rclone`:**
+   ```bash
+   sudo apt update && sudo apt install -y rclone
+   rclone config
+   ```
+   Create a new remote named `gdrive` pointing to **Google Drive** (if your Pi is headless, follow `rclone`'s remote auth prompt using a browser on your PC).
+
+2. **Test the sync script** ([`deploy/raspberry-pi/sync_to_gdrive.sh`](deploy/raspberry-pi/sync_to_gdrive.sh)):
+   ```bash
+   chmod +x ~/garmin-connect-ai/deploy/raspberry-pi/sync_to_gdrive.sh
+   PATH="$HOME/garmin-connect-ai/.venv/bin:$PATH" \
+     ~/garmin-connect-ai/deploy/raspberry-pi/sync_to_gdrive.sh
+   ```
+   Verify `recent_activities.md` and `recent_activities.json` appear in `garmin_exports/` on your Google Drive.
+
+3. **Schedule it daily with `crontab -e`:**
+   ```cron
+   0 7 * * * PATH=/home/pi/garmin-connect-ai/.venv/bin:/usr/local/bin:/usr/bin:/bin /home/pi/garmin-connect-ai/deploy/raspberry-pi/sync_to_gdrive.sh >> /home/pi/garmin_sync.log 2>&1
+   ```
+   Optional overrides inside crontab: `GARMIN_LIMIT=30`, `GARMIN_EXPORT_DIR=...`, `RCLONE_REMOTE=gdrive:my_folder`.
+
+4. **Use with `gemini.google.com`:** Click **+** → **Google Drive** and attach `recent_activities.md` (or link it in a Gemini Gem with your coaching instructions).
+
+### Option B: Always-On Remote MCP Server (`systemd`)
+
+1. **Install the service template** ([`deploy/raspberry-pi/garmin-ai-mcp.service`](deploy/raspberry-pi/garmin-ai-mcp.service)):
+   ```bash
+   sudo cp ~/garmin-connect-ai/deploy/raspberry-pi/garmin-ai-mcp.service /etc/systemd/system/
+   sudo nano /etc/systemd/system/garmin-ai-mcp.service   # Adjust User / paths if not "pi"
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now garmin-ai-mcp
+   sudo systemctl status garmin-ai-mcp
+   ```
+
+2. **Connect securely (choose one):**
+   - **Tailscale (recommended private access):** Install Tailscale on the Pi and your devices, then change `--host 127.0.0.1` in the service file to your Pi's Tailscale IP (`100.x.x.x`), restart the service, and point your MCP client to `http://<pi-tailscale-ip>:8000/mcp`.
+   - **Cloudflare Tunnel + Access (authenticated public HTTPS):** Keep `--host 127.0.0.1`, run `cloudflared` on the Pi forwarding your HTTPS subdomain to `http://127.0.0.1:8000`, and require authentication via Cloudflare Access.
+
+> **Security:** Never expose `--host 0.0.0.0` or port `8000` directly to the public internet without VPN or authentication — anyone who could reach it could query your Garmin account. Keep `~/.garminconnect/garmin_tokens.json` private (`chmod 600`).
+
 ---
 
 ## Why Not Feed Raw 1-Hz FIT CSVs to LLMs?
