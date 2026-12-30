@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "garmin-connect-ai"
+version = "0.1.0"
+description = "Garmin Connect connector that extracts AI-friendly activity data via CLI, Google Colab, or MCP server."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "garminconnect>=0.3.5",
+]
+
+[project.optional-dependencies]
+mcp = [
+    "mcp[cli]>=1.2.0",
+]
+all = [
+    "mcp[cli]>=1.2.0",
+]
+
+[project.scripts]
+garmin-ai = "garmin_connect_ai.cli:main"
+garmin-ai-mcp = "garmin_connect_ai.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,46 @@
+# Token stores & credentials (NEVER commit these!)
+.env
+.env.*
+*.env
+.garminconnect/
+garmin_tokens*
+*token*.json
+credentials*.json
+oauth1_token.json
+oauth2_token.json
+tokens/
+*.pem
+*.key
+*.secret
+
+# Exports & local data
+exports/
+data/
+*.fit
+*.gpx
+*.tcx
+*.kml
+*.csv
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter / Colab checkpoints
+.ipynb_checkpoints/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
